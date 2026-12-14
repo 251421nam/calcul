@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5등급제 내신 산출기</title>
+<meta name="claude:search" content="고교학점제 5등급제 내신 평균 등급을 계산하는 도구. 학기별로 과목, 학점, 등급(1~5)을 입력하면 학점 가중 평균 등급과 학기별, 학년별 평균이 바로 나온다. 파란 성적표 띠에 큰 평균 숫자와 1~5 눈금자가 표시된다. 내신 계산기, 등급 평균 계산기.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분하고 정확한 도구, 매 학기 다시 여는 것
+IDEA: 학교 성적통지표 한 장, 맨 위 칸에 평균이 크게 찍힘
+PICTURE: 큰 평균 등급 숫자와 1~5 눈금자 위의 위치 표시, 학기별 작은 눈금자
+COLOUR and TYPE: 잉크 파랑 띠, 흰 종이, 산호색 표시 / Noto Sans KR 300 큰 숫자 + 400 본문
+LAYOUT: 결과 띠(전폭) 아래 학기 카드가 한 열, 마지막에 계산 방법 */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f8,#0c1120);--paper:light-dark(#fff,#151c30);--ink:light-dark(#141a2e,#e8ecf7);--mute:light-dark(#5b6480,#9aa3bd);--line:light-dark(#dde2ee,#2a3350);--band:light-dark(#1f3fd1,#1a2f94);--blue:light-dark(#1f3fd1,#7d95ff);--soft:light-dark(#e8edff,#202b55);--acc:#ff6b4a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1040px;margin:0 auto}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:var(--band);color:#fff}
+.top h1{margin:0 0 4px;font-size:clamp(24px,4vw,32px);line-height:1.15;font-weight:700}
+.top .sub{margin:0 0 28px;opacity:.82;font-size:15px}
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,5vw,64px);align-items:start}
+.big{font-size:clamp(72px,15vw,124px);font-weight:300;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big small{font-size:.24em;font-weight:400;margin-left:8px;opacity:.85;letter-spacing:0}
+.exact{opacity:.8;font-size:14px;margin-top:6px}
+.stats{display:flex;gap:24px;margin-top:20px;flex-wrap:wrap}.stats div{font-size:14px;opacity:.85}.stats b{display:block;font-size:22px;opacity:1;font-weight:700}
+.gauge{position:relative;height:44px;margin:6px 0 26px}
+.gauge .tr{position:absolute;left:0;right:0;top:18px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(255,255,255,.25))}
+.gauge .tk{position:absolute;top:32px;transform:translateX(-50%);font-size:13px;opacity:.85}
+.gauge .mk{position:absolute;top:8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:var(--acc);border:4px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.25);transition:left .5s cubic-bezier(.2,.8,.2,1)}
+.lst h2{font-size:14px;font-weight:700;margin:0 0 8px;opacity:.9}
+.lst ul{list-style:none;margin:0 0 18px;padding:0}
+.lst li{display:grid;grid-template-columns:6.6em minmax(0,1fr) 3.2em;gap:12px;align-items:center;padding:7px 0;border-top:1px solid rgba(255,255,255,.18);font-size:15px}
+.lst li b{text-align:right;font-variant-numeric:tabular-nums}
+.mini{position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.25)}
+.mini i{position:absolute;top:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--acc);border:2px solid #fff}
+.lst .none{opacity:.7;font-size:14px;margin:0 0 18px}
+@media(max-width:760px){.res{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band top" id="result"><div class="wrap">
+  <h1>5등급제 내신 산출기</h1>
+  <p class="sub">과목마다 학점과 등급을 넣으면 학점 가중 평균 등급이 바로 나와요.</p>
+  <div class="res">
+    <div>
+      <div class="big"><span id="avg">–</span><small>등급</small></div>
+      <div class="exact" id="exact"></div>
+      <div class="stats"><div><b id="tc">0</b>총 학점</div><div><b id="tn">0</b>반영 과목</div></div>
+    </div>
+    <div class="lst">
+      <div class="gauge" aria-hidden="true"><div class="tr"></div>
+        <span class="tk" style="left:0%">1</span><span class="tk" style="left:25%">2</span><span class="tk" style="left:50%">3</span><span class="tk" style="left:75%">4</span><span class="tk" style="left:100%">5</span>
+        <div class="mk" id="mark" hidden></div></div>
+      <h2>학기별</h2><ul id="bysem"></ul>
+      <h2>학년별</h2><ul id="byyear"></ul>
+    </div>
+  </div>
+</div></header>
+
+<style>
+.note{background:var(--soft);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 16px}
+.sem{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px;box-shadow:0 1px 0 var(--line)}
+.sem header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.sem select{min-height:44px;font-size:16px;font-weight:700;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--paper)}
+.savg{flex:1;color:var(--mute);font-size:14px;white-space:nowrap}
+.ghost{min-height:44px;border:0;background:none;color:var(--mute);font-size:14px;padding:0 8px}
+.hd,.row{display:grid;grid-template-columns:minmax(0,1fr) 132px 236px 44px;gap:8px;align-items:center}
+.hd{font-size:13px;color:var(--mute);padding:0 2px 4px}
+.row{padding:8px 0;border-top:1px solid var(--line)}
+.nm{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:transparent;width:100%}
+.cr{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;border:1px solid var(--line);border-radius:10px;overflow:hidden;height:44px}
+.cr button{border:0;background:var(--soft);font-size:20px;color:var(--blue)}
+.crv{border:0;background:transparent;text-align:center;font-size:16px;width:100%;-moz-appearance:textfield}
+.crv::-webkit-inner-spin-button,.crv::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.gr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.gr button{height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;font-weight:700;font-size:16px}
+.gr button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0c1120)}
+.del{height:44px;border:0;background:none;color:var(--mute);font-size:22px;border-radius:10px}
+.add{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--blue);font-weight:700}
+.empty{color:var(--mute);text-align:center;padding:24px 0}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-weight:700}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0c1120)}
+.btn.warn{color:#d23c1e}
+@media(max-width:600px){
+ .hd{display:none}
+ .row{grid-template-columns:minmax(0,1fr) 120px 44px;grid-template-areas:"n c d" "g g g";row-gap:8px}
+ .nm{grid-area:n}.cr{grid-area:c}.gr{grid-area:g}.del{grid-area:d}
+ .acts .btn{flex:1}
+}
+</style>
+<main class="band"><div class="wrap">
+  <p class="note" id="note">예시 성적이 들어 있어요. 과목명, 학점, 등급을 고치거나 아래 ‘모두 지우기’로 비우고 시작하세요.</p>
+  <div id="sems"></div>
+  <div class="acts">
+    <button type="button" class="btn pri" id="addsem">+ 학기 추가</button>
+    <button type="button" class="btn" id="copy">결과 복사</button>
+    <button type="button" class="btn warn" id="reset">모두 지우기</button>
+  </div>
+</div></main>
+
+<style>
+.info{border-top:1px solid var(--line)}
+.info h2{font-size:22px;margin:0 0 10px;line-height:1.2}
+.info p{max-width:68ch;margin:0 0 12px;color:var(--mute)}
+.f{display:inline-block;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:700;color:var(--ink);margin:4px 0 16px}
+table{border-collapse:collapse;background:var(--paper);border-radius:12px;overflow:hidden;min-width:300px}
+th,td{padding:9px 16px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--mute);font-weight:400}
+.pill{position:fixed;left:50%;bottom:16px;transform:translate(-50%,120px);background:var(--band);color:#fff;border-radius:999px;padding:10px 20px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .3s;z-index:5;white-space:nowrap}
+.pill b{font-size:20px;margin-left:6px}.pill.show{transform:translate(-50%,0)}
+@media(min-width:761px){.pill{display:none}}
+.toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;font-size:15px;z-index:6;box-shadow:0 8px 24px rgba(0,0,0,.3);white-space:nowrap}
+.toast button{min-height:40px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:700;padding:0 14px}
+</style>
+<section class="band info"><div class="wrap">
+  <h2>계산 방법</h2>
+  <p>각 과목의 등급에 학점을 곱해 모두 더한 뒤 총 학점으로 나눠요. 학점이 큰 과목일수록 평균에 더 크게 반영돼요.</p>
+  <div class="f">평균 등급 = Σ(등급 × 학점) ÷ Σ학점</div>
+  <p>평균은 소수 셋째 자리에서 반올림해 보여 주고, 정확값도 함께 표시해요. 대학마다 반영 학기, 과목, 학년 비율, 소수점 처리 방식이 다르니 지원할 대학의 모집요강을 꼭 확인하세요. 등급이 나오지 않는 과목(체육, 예술, 교양 등 성취도만 나오는 과목)은 넣지 마세요.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>등급</th><th>비율</th><th>누적</th></tr></thead>
+    <tbody><tr><td>1등급</td><td>10%</td><td>10%</td></tr><tr><td>2등급</td><td>24%</td><td>34%</td></tr><tr><td>3등급</td><td>32%</td><td>66%</td></tr><tr><td>4등급</td><td>24%</td><td>90%</td></tr><tr><td>5등급</td><td>10%</td><td>100%</td></tr></tbody>
+  </table></div>
+</div></section>
+
+<div class="pill" id="pill" aria-hidden="true">전체 평균<b>–</b></div>
+<div class="toast" id="toast" hidden><span></span><button type="button">되돌리기</button></div>
+
+<script>
+{
+const KEY='naesin5-v1';
+const TERMS=['1학년 1학기','1학년 2학기','2학년 1학기','2학년 2학기','3학년 1학기','3학년 2학기'];
+let uid=Date.now();const nid=()=>(uid++).toString(36);
+const S=(n,c,g)=>({id:nid(),name:n,credit:c,grade:g});
+const sample=()=>({sample:true,sems:[
+ {id:nid(),term:0,subs:[S('공통국어1',4,2),S('공통수학1',4,3),S('공통영어1',4,1),S('통합사회1',4,2),S('통합과학1',4,2),S('한국사1',3,3)]},
+ {id:nid(),term:1,subs:[S('공통국어2',4,2),S('공통수학2',4,2),S('공통영어2',4,1),S('통합사회2',4,3),S('통합과학2',4,2),S('한국사2',3,2)]}]});
+let st=null;
+try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!st||!Array.isArray(st.sems))st=sample();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=q=>document.querySelector(q);
+const fmt=x=>(Math.round(x*100)/100).toFixed(2);
+const pos=a=>((a-1)/4*100).toFixed(2)+'%';
+function calc(subs){let w=0,c=0,n=0;for(const s of subs){const cr=Number(s.credit);if(s.grade&&cr>0){w+=s.grade*cr;c+=cr;n++}}return{avg:c?w/c:null,c,n}}
+
+function rowHTML(s){return `<div class="row" data-sub="${esc(s.id)}">
+<input class="nm" value="${esc(s.name)}" placeholder="과목명" aria-label="과목명" maxlength="30">
+<div class="cr"><button type="button" data-act="dec" aria-label="학점 줄이기">−</button><input class="crv" type="number" inputmode="numeric" min="1" max="10" value="${esc(s.credit)}" aria-label="학점"><button type="button" data-act="inc" aria-label="학점 늘리기">+</button></div>
+<div class="gr" role="group" aria-label="등급">${[1,2,3,4,5].map(g=>`<button type="button" data-g="${g}" aria-pressed="${s.grade===g}">${g}</button>`).join('')}</div>
+<button type="button" class="del" data-act="delsub" aria-label="과목 삭제">×</button></div>`}
+
+function render(){
+ $('#sems').innerHTML=st.sems.map(sm=>`<section class="sem" data-sem="${esc(sm.id)}">
+ <header><select data-act="term" aria-label="학기">${TERMS.map((t,i)=>`<option value="${i}"${i===sm.term?' selected':''}>${t}</option>`).join('')}</select>
+ <span class="savg" data-savg></span><button type="button" class="ghost" data-act="delsem">학기 삭제</button></header>
+ <div class="hd"><span>과목</span><span>학점</span><span>등급</span><span></span></div>
+ ${sm.subs.map(rowHTML).join('')}
+ <button type="button" class="add" data-act="addsub">+ 과목 추가</button></section>`).join('')||'<p class="empty">아직 학기가 없어요. 아래 ‘학기 추가’를 눌러 시작하세요.</p>';
+ $('#note').hidden=!st.sample;
+ update();
+}
+
+const li=(label,r)=>`<li><span>${label}</span><span class="mini">${r.avg==null?'':`<i style="left:${pos(r.avg)}"></i>`}</span><b>${r.avg==null?'–':fmt(r.avg)}</b></li>`;
+function update(){
+ const t=calc(st.sems.flatMap(s=>s.subs));
+ $('#avg').textContent=t.avg==null?'–':fmt(t.avg);
+ $('#exact').textContent=t.avg==null?'등급을 고르면 계산돼요':'정확값 '+t.avg.toFixed(4);
+ $('#tc').textContent=t.c;$('#tn').textContent=t.n;
+ const m=$('#mark');m.hidden=t.avg==null;if(t.avg!=null)m.style.left=pos(t.avg);
+ $('#pill b').textContent=t.avg==null?'–':fmt(t.avg);
+ const sorted=[...st.sems].sort((a,b)=>a.term-b.term);
+ $('#bysem').innerHTML=sorted.map(sm=>li(TERMS[sm.term].replace('학년 ','-').replace('학기',''),calc(sm.subs))).join('')||'<p class="none">학기를 추가하세요</p>';
+ const yrs=[0,1,2].map(y=>({y,subs:st.sems.filter(s=>Math.floor(s.term/2)===y).flatMap(s=>s.subs)})).filter(o=>o.subs.length);
+ $('#byyear').innerHTML=yrs.map(o=>li((o.y+1)+'학년',calc(o.subs))).join('')||'<p class="none">–</p>';
+ for(const sm of st.sems){const el=document.querySelector(`[data-sem="${CSS.escape(sm.id)}"] [data-savg]`);if(el){const r=calc(sm.subs);el.textContent=r.avg==null?'':`평균 ${fmt(r.avg)} · ${r.c}학점`}}
+ save();
+}
+
+const semOf=el=>st.sems.find(s=>s.id===el.closest('[data-sem]')?.dataset.sem);
+const subOf=(sm,el)=>sm&&sm.subs.find(s=>s.id===el.closest('[data-sub]')?.dataset.sub);
+const dirty=()=>{if(st.sample){st.sample=false;$('#note').hidden=true}};
+const snap=()=>JSON.parse(JSON.stringify(st));
+
+let tTimer=null,undoFn=null;
+const toastEl=$('#toast');
+function toast(msg,fn){toastEl.querySelector('span').textContent=msg;undoFn=fn;toastEl.hidden=false;clearTimeout(tTimer);tTimer=setTimeout(()=>{toastEl.hidden=true;undoFn=null},6000)}
+toastEl.querySelector('button').addEventListener('click',()=>{if(undoFn){undoFn();undoFn=null}toastEl.hidden=true});
+
+const box=$('#sems');
+box.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const sm=semOf(b);if(!sm)return;
+ if(b.dataset.g){const s=subOf(sm,b);s.grade=+b.dataset.g;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));dirty();update();return}
+ const act=b.dataset.act;
+ if(act==='inc'||act==='dec'){const s=subOf(sm,b);let v=parseInt(s.credit)||0;v=Math.min(10,Math.max(1,v+(act==='inc'?1:-1)));s.credit=v;b.parentElement.querySelector('.crv').value=v;dirty();update()}
+ else if(act==='delsub'){const prev=snap();const s=subOf(sm,b);sm.subs=sm.subs.filter(x=>x!==s);dirty();render();toast(`‘${s.name||'과목'}’ 삭제함`,()=>{st=prev;render()})}
+ else if(act==='addsub'){const s=S('',4,null);sm.subs.push(s);dirty();render();box.querySelector(`[data-sub="${CSS.escape(s.id)}"] .nm`)?.focus()}
+ else if(act==='delsem'){const prev=snap();st.sems=st.sems.filter(x=>x!==sm);dirty();render();toast(`${TERMS[sm.term]} 삭제함`,()=>{st=prev;render()})}
+});
+box.addEventListener('input',e=>{
+ const el=e.target,sm=semOf(el);if(!sm)return;const s=subOf(sm,el);
+ if(el.classList.contains('nm')){s.name=el.value;dirty();save()}
+ else if(el.classList.contains('crv')){s.credit=el.value===''?'':Math.min(10,Math.max(0,parseInt(el.value)||0));dirty();update()}
+});
+box.addEventListener('change',e=>{
+ const el=e.target,sm=semOf(el);if(!sm)return;
+ if(el.dataset.act==='term'){sm.term=+el.value;dirty();update()}
+ else if(el.classList.contains('crv')){const s=subOf(sm,el);const v=Math.min(10,Math.max(1,parseInt(el.value)||1));s.credit=v;el.value=v;update()}
+});
+
+$('#addsem').addEventListener('click',()=>{
+ const used=new Set(st.sems.map(s=>s.term));let t=TERMS.findIndex((_,i)=>!used.has(i));if(t<0)t=5;
+ const sm={id:nid(),term:t,subs:[S('',4,null)]};st.sems.push(sm);dirty();render();
+ box.querySelector(`[data-sem="${CSS.escape(sm.id)}"]`)?.scrollIntoView({behavior:'smooth',block:'center'});
+});
+
+const rb=$('#reset');let armed=false,aTimer=null;
+rb.addEventListener('click',()=>{
+ if(!armed){armed=true;rb.textContent='한 번 더 누르면 지워요';clearTimeout(aTimer);aTimer=setTimeout(()=>{armed=false;rb.textContent='모두 지우기'},3000);return}
+ armed=false;clearTimeout(aTimer);rb.textContent='모두 지우기';
+ const prev=snap();st={sample:false,sems:[{id:nid(),term:0,subs:[S('',4,null)]}]};render();toast('모두 지웠어요',()=>{st=prev;render()});
+});
+
+const cb=$('#copy');
+cb.addEventListener('click',async()=>{
+ const t=calc(st.sems.flatMap(s=>s.subs));
+ const lines=[`전체 평균 ${t.avg==null?'-':fmt(t.avg)}등급 (총 ${t.c}학점, ${t.n}과목)`];
+ for(const sm of [...st.sems].sort((a,b)=>a.term-b.term)){const r=calc(sm.subs);lines.push(`${TERMS[sm.term]} ${r.avg==null?'-':fmt(r.avg)}등급 (${r.c}학점)`)}
+ try{await navigator.clipboard.writeText(lines.join('\n'));cb.textContent='복사했어요'}catch(e){cb.textContent='복사가 막혔어요'}
+ setTimeout(()=>cb.textContent='결과 복사',2000);
+});
+
+const pill=$('#pill');
+if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{pill.classList.toggle('show',!es[0].isIntersecting)},{threshold:0});io.observe($('#result'))}
+
+render();
+}
+</script>
+</body></html>
